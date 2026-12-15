@@ -1,0 +1,14 @@
+included:
+  - Sources
+  - Tests
+  - scripts
+  - Package.swift
+# API wire keys and cryptographic variables use the protocol's spelling.
+identifier_name:
+  min_length: 1
+  allowed_symbols: ["_"]
+line_length:
+  warning: 160
+  error: 200
+trailing_comma:
+  mandatory_comma: true

@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  VERSION: 0.1.${{ github.run_number }}
+
 concurrency:
   group: deskwarden-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -66,4 +69,101 @@ jobs:
           coverage=$(swift test --show-codecov-path)
           python3 scripts/coverage.py "$coverage" >> "$GITHUB_STEP_SUMMARY"
       - name: Build and verify Deskwarden
-        run: ./scripts/bundle.sh
+        run: |
+          plutil -replace CFBundleShortVersionString -string "$VERSION" Resources/Info.plist
+          plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" Resources/Info.plist
+          ./scripts/bundle.sh
+          app=build/Deskwarden.app
+          cp LICENSE "$app/Contents/Resources/UNLICENSE.txt"
+          cp COPYING NOTICE "$app/Contents/Resources/"
+          cp .local/sdk-internal/LICENSE "$app/Contents/Resources/Bitwarden-LICENSE.txt"
+          codesign --force --sign - "$app"
+          codesign --verify --strict "$app"
+      - name: Package the verified app and corresponding source
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p build/release
+          app=build/Deskwarden.app
+          lipo "$app/Contents/MacOS/Deskwarden" -verify_arch arm64
+          ditto -c -k --keepParent "$app" "build/release/Deskwarden-$VERSION-arm64.zip"
+          git archive --prefix=Deskwarden/ HEAD -o "build/release/Deskwarden-$VERSION-source.tar.gz"
+          git -C .local/sdk-internal archive --prefix=sdk-internal/ HEAD -- . \
+            ':(exclude,glob)**/bitwarden_license/**' > build/sdk.tar
+          gzip -c build/sdk.tar > "build/release/BitwardenSDK-$VERSION-source.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: deskwarden
+          path: build/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: github.repository == 'grievouz/deskwarden' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deskwarden
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" release/* -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Deskwarden $VERSION" \
+            --notes "Apple Silicon, macOS 15+. Ad-hoc signed, not notarized. Install with brew install --cask grievouz/tap/deskwarden. The combined app is distributed under GPLv3. Both source archives are attached. See https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md#building for build instructions."
+
+  tap:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: grievouz/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+      - name: Update Deskwarden cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="Deskwarden-$VERSION-arm64.zip"
+          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -p "$zip"
+          sha=$(sha256sum "$zip" | cut -d' ' -f1)
+          file=Casks/deskwarden.rb
+          if [[ -f "$file" ]]; then
+            previous=$(awk '/^  version / {gsub(/"/, "", $2); print $2}' "$file")
+            if dpkg --compare-versions "$previous" gt "$VERSION"; then exit 0; fi
+          fi
+          cat > "$file" <<EOF
+          cask "deskwarden" do
+            version "$VERSION"
+            sha256 "$sha"
+
+            url "https://github.com/grievouz/deskwarden/releases/download/v#{version}/Deskwarden-#{version}-arm64.zip"
+            name "Deskwarden"
+            desc "Menu bar SSH agent and secrets socket for Bitwarden vaults"
+            homepage "https://github.com/grievouz/deskwarden"
+
+            depends_on arch: :arm64
+            depends_on macos: :sequoia
+
+            app "Deskwarden.app"
+            uninstall quit: "io.github.grievouz.deskwarden"
+
+            caveats do
+              <<~EOS
+                Deskwarden is ad-hoc signed and not notarized by Apple.
+                Updates may require renewed Keychain access.
+              EOS
+            end
+          end
+          EOF
+          ruby -c "$file"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$file"
+          git diff --cached --quiet && exit 0
+          git commit -m "deskwarden $VERSION"
+          git push origin HEAD:main

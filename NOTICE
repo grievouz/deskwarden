@@ -1,0 +1,9 @@
+Deskwarden's original source code is released under the Unlicense (LICENSE).
+The distributed Deskwarden app links the Bitwarden SDK and is provided as
+a combined work under GNU GPL version 3 only (COPYING), without warranty.
+The Bitwarden SDK is copyright Bitwarden, Inc. and its contributors.
+Third-party components retain their own notices and licenses.
+
+Source and build scripts for each version are linked from its release:
+https://github.com/grievouz/deskwarden/releases
+Deskwarden is independent of Bitwarden, Inc.

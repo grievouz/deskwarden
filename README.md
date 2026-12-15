@@ -7,6 +7,18 @@ A small native macOS menu bar app for a Bitwarden vault. It does two things:
 
 It isn't a full Bitwarden client and isn't affiliated with Bitwarden, Inc.
 
+## Install with Homebrew
+
+Requires Apple Silicon and macOS 15 or newer.
+
+```sh
+brew tap grievouz/tap
+brew trust --cask grievouz/tap/deskwarden
+brew install --cask grievouz/tap/deskwarden
+```
+
+[Releases](https://github.com/grievouz/deskwarden/releases) are signed ad hoc and are not notarized by Apple. macOS may require approval on first launch and renewed Keychain access after updates.
+
 ## Status
 
 | Piece | State |
@@ -231,4 +243,6 @@ The official [iOS app](https://github.com/bitwarden/ios) is the reference for Bi
 
 ## License
 
-Not chosen yet. Distributed builds that link Bitwarden's SDK must be GPL-3.0; the SDK is available under GPL-3.0 or the Bitwarden SDK License.
+Deskwarden's original code is released under [the Unlicense](LICENSE). The distributed app links the Bitwarden SDK and is released as a combined work under [GNU GPL version 3 only](COPYING). See [NOTICE](NOTICE) for attribution.
+
+Each release includes the Deskwarden source, build scripts and SDK source excluding the separately licensed `bitwarden_license` directories. Run `./scripts/bundle.sh` from the Deskwarden source to fetch the exact upstream SDK revision and build the app. The SDK build rejects commercially licensed crates.

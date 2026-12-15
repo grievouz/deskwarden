@@ -23,9 +23,9 @@
     "varlock": ">=1.23.0"
   },
   "devDependencies": {
-    "@types/node": "22.20.5",
-    "tsdown": "0.23.1",
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.10",
     "typescript": "7.0.2",
-    "varlock": "1.23.0"
+    "varlock": "1.26.0"
   }
 }
